@@ -65,7 +65,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-error-share", type=float, default=0.5,
                    help="refuse to replace the table if more than this share of rows are ERROR "
                         "(e.g. Yahoo rate-limited the run)")
+    p.add_argument("--check", action="store_true",
+                   help="only test the database connection, change nothing")
     a = p.parse_args(argv)
+
+    if a.check:
+        import psycopg
+        with psycopg.connect(connection_string(), prepare_threshold=None, connect_timeout=15) as conn:
+            user, version = conn.execute("select current_user, version()").fetchone()
+        print(f"Connection OK: {user} on {version.split(',')[0]}")
+        return 0
 
     if a.csv:
         path = Path(a.csv)
