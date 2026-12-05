@@ -13,7 +13,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-COPY metrics.py data.py universe.py screen.py ./
+COPY metrics.py data.py universe.py screen.py upload.py ./
 COPY tests ./tests
 
 # Downloads are cached in /app/cache; CSV and ticker files go to /app/results.

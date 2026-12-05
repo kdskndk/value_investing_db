@@ -45,10 +45,15 @@ def num(x, d=1):
     return "" if x is None else f"{x:,.{d}f}"
 
 
-def analyse(ticker: str, bm: M.Benchmarks, opts: M.Options, refresh: bool, cyclical: set[str]) -> dict:
+def analyse(ticker: str, bm: M.Benchmarks, opts: M.Options, refresh: bool, cyclical: set[str],
+            max_age_days: float | None = 7, prices: dict | None = None) -> dict:
     import data as D
     try:
-        raw = D.fetch_raw(ticker, refresh=refresh)
+        raw = D.fetch_raw(ticker, max_age_days=max_age_days, refresh=refresh)
+        price_as_of = raw.get("fetched_at", "")[:10]
+        if prices and ticker in prices:
+            close, price_as_of = prices[ticker]
+            raw = {**raw, "info": {**(raw.get("info") or {}), "currentPrice": close}}
         years = D.build_years(raw)
         snap, meta = D.build_snapshot(raw)
         o = M.Options(**{**opts.__dict__, "backvalue": ticker.upper() in cyclical})
@@ -59,7 +64,7 @@ def analyse(ticker: str, bm: M.Benchmarks, opts: M.Options, refresh: bool, cycli
     r = {
         "ticker": ticker, "name": meta["name"], "country": meta["country"], "sector": meta["sector"],
         "industry": meta["industry"], "verdict": e.verdict,
-        "price": snap.price, "currency": meta["currency"],
+        "price": snap.price, "currency": meta["currency"], "price_as_of": price_as_of,
         "limit_price": m.get("limit_price"), "limit_price_cash_subtracted": m.get("limit_price_cash_subtracted"),
         "price_to_limit": m.get("price_to_limit"),
         "roce_worst": m.get("roce_worst"), "fcfroce_worst": m.get("fcfroce_worst"),
@@ -196,6 +201,13 @@ def main(argv=None) -> int:
                    help="add interest on lease liabilities back to operating income (Ch.8). Off by "
                         "default: the conservative choice")
     p.add_argument("--refresh", action="store_true", help="ignore cached downloads")
+    p.add_argument("--max-age-days", type=float, default=7,
+                   help="re-download financial statements older than this (default 7)")
+    p.add_argument("--prices-only", action="store_true",
+                   help="daily mode: reuse cached financial statements of any age and fetch only "
+                        "the latest closing prices (a few batched requests)")
+    p.add_argument("--universe-out", help="also write every screened ticker to this file, "
+                                          "for later --tickers-file --prices-only runs")
     p.add_argument("--workers", type=int, default=4)
     p.add_argument("--top", type=int, default=40, help="rows per section in the console summary")
     p.add_argument("--out", default=f"results/screen_{date.today():%Y%m%d}.csv")
@@ -240,9 +252,19 @@ def main(argv=None) -> int:
     opts = M.Options(subtract_goodwill=a.subtract_goodwill, lease_adjust=a.lease_adjust)
     cyclical = {t.upper() for t in a.cyclical}
 
+    if a.universe_out:
+        write_tickers(tickers, Path(a.universe_out))
+    prices, max_age = None, a.max_age_days
+    if a.prices_only:
+        import data as D
+        prices = D.fetch_prices(tickers)
+        max_age = None
+        print(f"prices: {len(prices)}/{len(tickers)} tickers", file=sys.stderr)
+
     rows: list[dict] = []
     with ThreadPoolExecutor(max_workers=max(1, a.workers)) as pool:
-        futs = {pool.submit(analyse, t, bm, opts, a.refresh, cyclical): t for t in tickers}
+        futs = {pool.submit(analyse, t, bm, opts, a.refresh, cyclical, max_age, prices): t
+                for t in tickers}
         for i, f in enumerate(as_completed(futs), 1):
             r = f.result()
             rows.append(r)

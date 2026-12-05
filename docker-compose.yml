@@ -10,3 +10,19 @@ services:
       - ./cache:/app/cache
     # Arguments after the service name are passed to screen.py, e.g.
     #   docker compose run --rm screener --market sp500 ftse100
+
+  # Loads the newest results/screen_*.csv into Supabase, replacing the table's contents.
+  #   docker compose run --rm upload [--table stock_screen]
+  upload:
+    image: good-stocks-cheap-screener
+    user: "${UID:-1000}:${GID:-1000}"
+    entrypoint: ["python", "upload.py"]
+    command: []
+    volumes:
+      - ./results:/app/results
+    secrets:
+      - supabase_db_url
+
+secrets:
+  supabase_db_url:
+    file: ./con_string_supabase.txt

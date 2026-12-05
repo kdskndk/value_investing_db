@@ -59,28 +59,74 @@ def _retry(fn, tries=4):
             time.sleep(wait + random.random())
 
 
-def fetch_raw(ticker: str, max_age_days: float = 7, refresh: bool = False) -> dict:
+def fetch_raw(ticker: str, max_age_days: float | None = 7, refresh: bool = False) -> dict:
+    """Financial statements + info for one ticker, from cache when fresh enough.
+
+    max_age_days=None accepts a cached copy of any age (used by --prices-only).
+    """
     CACHE_DIR.mkdir(exist_ok=True)
     path = CACHE_DIR / f"{ticker.replace('/', '_')}.json"
-    if path.exists() and not refresh:
-        raw = json.loads(path.read_text())
-        age = datetime.now() - datetime.fromisoformat(raw.get("fetched_at", "2000-01-01"))
-        if age < timedelta(days=max_age_days):
-            return raw
+    cached = None
+    if path.exists():
+        try:
+            cached = json.loads(path.read_text())
+        except ValueError:
+            cached = None
+    if cached and not refresh:
+        age = datetime.now() - datetime.fromisoformat(cached.get("fetched_at", "2000-01-01"))
+        if max_age_days is None or age < timedelta(days=max_age_days):
+            return cached
 
     import yfinance as yf
-    t = yf.Ticker(ticker)
-    raw = {
-        "ticker": ticker,
-        "fetched_at": datetime.now().isoformat(timespec="seconds"),
-        "info": _retry(lambda: t.info) or {},
-        "income": _df_to_dict(_retry(lambda: t.income_stmt)),
-        "balance": _df_to_dict(_retry(lambda: t.balance_sheet)),
-        "cashflow": _df_to_dict(_retry(lambda: t.cashflow)),
-        "q_balance": _df_to_dict(_retry(lambda: t.quarterly_balance_sheet)),
-    }
-    path.write_text(json.dumps(raw, default=str))
-    return raw
+    # When Yahoo rate-limits it often answers with empty data instead of an error.
+    # Back off and try again; never cache an empty download, or the stock would
+    # show as INSUFFICIENT DATA for the next 7 days.
+    for attempt in range(3):
+        t = yf.Ticker(ticker)
+        raw = {
+            "ticker": ticker,
+            "fetched_at": datetime.now().isoformat(timespec="seconds"),
+            "info": _retry(lambda: t.info) or {},
+            "income": _df_to_dict(_retry(lambda: t.income_stmt)),
+            "balance": _df_to_dict(_retry(lambda: t.balance_sheet)),
+            "cashflow": _df_to_dict(_retry(lambda: t.cashflow)),
+            "q_balance": _df_to_dict(_retry(lambda: t.quarterly_balance_sheet)),
+        }
+        if raw["income"] or raw["balance"]:
+            path.write_text(json.dumps(raw, default=str))
+            return raw
+        if attempt < 2:
+            time.sleep(60 * (attempt + 1) + random.random() * 10)
+    if cached and (cached.get("income") or cached.get("balance")):
+        return cached  # keep last good download rather than losing the stock this run
+    raise RuntimeError("Yahoo returned no financial statements (rate limit or no data)")
+
+
+def fetch_prices(tickers: list[str], chunk: int = 200) -> dict[str, tuple[float, str]]:
+    """Latest daily close for many tickers in a few batched requests.
+
+    Returns {ticker: (close, 'YYYY-MM-DD')}. Prices are in the same quote currency
+    (and sub-unit, e.g. GBp) as Ticker.info, so they can replace info['currentPrice'].
+    """
+    import pandas as pd
+    import yfinance as yf
+    out: dict[str, tuple[float, str]] = {}
+    for i in range(0, len(tickers), chunk):
+        part = tickers[i:i + chunk]
+        df = _retry(lambda: yf.download(part, period="5d", interval="1d", group_by="ticker",
+                                        auto_adjust=False, progress=False, threads=True))
+        if df is None or df.empty:
+            continue
+        for t in part:
+            try:
+                col = df[t]["Close"] if isinstance(df.columns, pd.MultiIndex) else df["Close"]
+            except KeyError:
+                continue
+            s = col.dropna()
+            if len(s):
+                out[t] = (float(s.iloc[-1]), str(s.index[-1])[:10])
+        time.sleep(1 + random.random())
+    return out
 
 
 _FX_CACHE: dict[tuple[str, str], float | None] = {}
