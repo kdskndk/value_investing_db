@@ -34,6 +34,7 @@ class Market:
     dot: str = "-"            # replacement for '.' inside a local ticker (BT.A -> BT-A)
     pad: int = 0              # zero-pad numeric codes (Hong Kong: 5 -> 0005)
     text_pattern: str = ""    # regex for pages that list codes in text, not tables
+    static: tuple = ()        # fixed Yahoo symbols, for indices Wikipedia does not list
 
 
 MARKETS: dict[str, Market] = {
@@ -75,6 +76,16 @@ MARKETS: dict[str, Market] = {
     "asx200": Market("S&P/ASX 200 (Australia)", "S%26P/ASX_200", ("Code", "Symbol", "Ticker"), ".AX"),
     "kospi200": Market("KOSPI 200 (South Korea)", "KOSPI_200", ("Symbol", "Code", "Ticker"), ".KS", pad=6),
     "nifty50": Market("NIFTY 50 (India)", "NIFTY_50", ("Symbol",), ".NS"),
+    # Latin America. Wikipedia has no IPC member list, and Yahoo's Mexico screener
+    # returns mostly US/European shares traded on the BMV's international market
+    # (ADBE.MX), so this is a fixed list of IPC members, checked on Yahoo 2026-12-05.
+    "ipc": Market("S&P/BMV IPC (Mexico)", "", static=(
+        "AC.MX", "ALPEKA.MX", "ALSEA.MX", "AMXB.MX", "ASURB.MX", "BBAJIOO.MX", "BIMBOA.MX",
+        "BOLSAA.MX", "CEMEXCPO.MX", "CHDRAUIB.MX", "CUERVO.MX", "FEMSAUBD.MX", "FIBRAMQ12.MX",
+        "FUNO11.MX", "GAPB.MX", "GCARSOA1.MX", "GCC.MX", "GENTERA.MX", "GFINBURO.MX",
+        "GFNORTEO.MX", "GMEXICOB.MX", "GRUMAB.MX", "KIMBERA.MX", "KOFUBL.MX", "LABB.MX",
+        "LACOMERUBC.MX", "LIVEPOLC-1.MX", "MEGACPO.MX", "OMAB.MX", "ORBIA.MX", "PE&OLES.MX",
+        "PINFRA.MX", "Q.MX", "RA.MX", "TLEVISACPO.MX", "VESTA.MX", "WALMEX.MX")),
 }
 
 # Shortcuts usable with --market. Duplicates (e.g. a stock in both the DAX
@@ -138,8 +149,10 @@ def _flat(col) -> str:
 
 
 def market_tickers(key: str) -> list[str]:
-    import pandas as pd
     m = MARKETS[key]
+    if m.static:
+        return list(m.static)
+    import pandas as pd
     html = _fetch_html(WIKI + m.page)
     found: list[str] = []
     if m.columns:

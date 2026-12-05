@@ -16,5 +16,12 @@ class ReceiptFilter(unittest.TestCase):
             self.assertFalse(U.is_receipt(t), t)
 
 
+class StaticMarkets(unittest.TestCase):
+    def test_ipc_is_offline_and_mexican(self):
+        t = U.market_tickers("ipc")          # no network: fixed list
+        self.assertGreaterEqual(len(t), 30)
+        self.assertTrue(all(x.endswith(".MX") and U._VALID.match(x) for x in t))
+
+
 if __name__ == "__main__":
     unittest.main()
