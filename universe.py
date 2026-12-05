@@ -170,8 +170,24 @@ def market_tickers(key: str) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+# Depositary receipts: local listings that stand for (a fraction of) a foreign share.
+# Yahoo reports the parent's market cap and share count for them, so per-share
+# metrics come out wrong (MSFT01.BK looked absurdly cheap), and they crowd real
+# local companies out of the country screener. Brazil: BDRs end in 31-35 or 39
+# (ordinary shares end in 3-6 or 11). Thailand: DRs end in two digits (AAPL19.BK).
+RECEIPT_PATTERNS = [re.compile(r"^[A-Z0-9]{4}(3[1-5]|39)\.SA$"), re.compile(r"^[A-Z0-9]+\d{2}\.BK$")]
+
+
+def is_receipt(symbol: str) -> bool:
+    return any(p.match(symbol.upper()) for p in RECEIPT_PATTERNS)
+
+
 def region_tickers(region: str, min_market_cap: float, limit: int) -> list[str]:
-    """Yahoo Finance equity screener: largest companies of a country/region."""
+    """Yahoo Finance equity screener: largest companies of a country/region.
+
+    Depositary receipts are skipped, and paging continues until `limit` local
+    companies are found or the screener runs out.
+    """
     import yfinance as yf
     try:
         from yfinance import EquityQuery
@@ -181,17 +197,19 @@ def region_tickers(region: str, min_market_cap: float, limit: int) -> list[str]:
                                 EquityQuery("gte", ["intradaymarketcap", min_market_cap])])
     out: list[str] = []
     offset = 0
-    while len(out) < limit:
-        size = min(250, limit - len(out))
-        resp = yf.screen(query, offset=offset, size=size, sortField="intradaymarketcap", sortAsc=False)
+    for _ in range(20):                       # at most 20 pages of 250
+        resp = yf.screen(query, offset=offset, size=250, sortField="intradaymarketcap", sortAsc=False)
         quotes = (resp or {}).get("quotes", [])
         if not quotes:
             break
-        out.extend(q["symbol"] for q in quotes if q.get("symbol"))
+        for q in quotes:
+            sym = q.get("symbol")
+            if sym and not is_receipt(sym) and sym not in out:
+                out.append(sym)
         offset += len(quotes)
-        if len(quotes) < size:
+        if len(out) >= limit or len(quotes) < 250:
             break
-    return list(dict.fromkeys(out))
+    return out[:limit]
 
 
 def file_tickers(path: str) -> list[str]:
