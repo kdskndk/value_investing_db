@@ -136,3 +136,14 @@ benchmark bending" (Ch. 14), but bend them deliberately.
 
 This is a screening tool, not investment advice. A BUY CANDIDATE has only passed
 the numbers.
+
+## Supabase upload and web dashboard
+
+- `upload.py` loads the newest `results/screen_*.csv` into `public.stock_screen`,
+  replacing its contents in one transaction. Put a Supabase **Session pooler**
+  connection string in `con_string_supabase.txt` (git-ignored), then run
+  `docker compose run --rm upload`. `run_global.sh` screens all markets and uploads.
+- `web/` is a Next.js dashboard for Vercel (set the project's Root Directory to `web`).
+  Sign-in is by magic link for existing Supabase users only. Access rules are in
+  `supabase/dashboard_access.sql`: only signed-in users with
+  `app_metadata.dashboard = true` can read the table; the public key reads nothing.

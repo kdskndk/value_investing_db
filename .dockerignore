@@ -8,3 +8,6 @@ __pycache__/
 **/__pycache__/
 *.pyc
 .env
+
+# Database credentials
+con_string_supabase.txt

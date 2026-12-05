@@ -69,18 +69,26 @@ def fetch_raw(ticker: str, max_age_days: float = 7, refresh: bool = False) -> di
             return raw
 
     import yfinance as yf
-    t = yf.Ticker(ticker)
-    raw = {
-        "ticker": ticker,
-        "fetched_at": datetime.now().isoformat(timespec="seconds"),
-        "info": _retry(lambda: t.info) or {},
-        "income": _df_to_dict(_retry(lambda: t.income_stmt)),
-        "balance": _df_to_dict(_retry(lambda: t.balance_sheet)),
-        "cashflow": _df_to_dict(_retry(lambda: t.cashflow)),
-        "q_balance": _df_to_dict(_retry(lambda: t.quarterly_balance_sheet)),
-    }
-    path.write_text(json.dumps(raw, default=str))
-    return raw
+    # When Yahoo rate-limits it often answers with empty data instead of an error.
+    # Back off and try again; never cache an empty download, or the stock would
+    # show as INSUFFICIENT DATA for the next 7 days.
+    for attempt in range(3):
+        t = yf.Ticker(ticker)
+        raw = {
+            "ticker": ticker,
+            "fetched_at": datetime.now().isoformat(timespec="seconds"),
+            "info": _retry(lambda: t.info) or {},
+            "income": _df_to_dict(_retry(lambda: t.income_stmt)),
+            "balance": _df_to_dict(_retry(lambda: t.balance_sheet)),
+            "cashflow": _df_to_dict(_retry(lambda: t.cashflow)),
+            "q_balance": _df_to_dict(_retry(lambda: t.quarterly_balance_sheet)),
+        }
+        if raw["income"] or raw["balance"]:
+            path.write_text(json.dumps(raw, default=str))
+            return raw
+        if attempt < 2:
+            time.sleep(60 * (attempt + 1) + random.random() * 10)
+    raise RuntimeError("Yahoo returned no financial statements (rate limit or no data)")
 
 
 _FX_CACHE: dict[tuple[str, str], float | None] = {}
