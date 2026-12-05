@@ -1,0 +1,10 @@
+# Keep the build context small: only the code and requirements are needed.
+*.pdf
+*:Zone.Identifier
+cache/
+results/
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.env

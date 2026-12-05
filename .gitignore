@@ -1,0 +1,14 @@
+# The book itself is not part of this repository.
+*.pdf
+*:Zone.Identifier
+
+# Local data and output
+cache/
+results/
+.env
+
+# Python / editor
+__pycache__/
+*.pyc
+.venv/
+.vscode/

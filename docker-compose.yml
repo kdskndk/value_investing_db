@@ -1,0 +1,12 @@
+services:
+  screener:
+    build: .
+    image: good-stocks-cheap-screener
+    # Run as your own user so files written to ./results and ./cache belong to you.
+    # Set UID/GID in a .env file if yours are not 1000 (check with `id -u` / `id -g`).
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ./results:/app/results
+      - ./cache:/app/cache
+    # Arguments after the service name are passed to screen.py, e.g.
+    #   docker compose run --rm screener --market sp500 ftse100
