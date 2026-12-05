@@ -1,0 +1,7 @@
+# Install with `crontab -e` and paste these lines (change the path).
+# Times are the machine's local time. Prices: weekdays after the US close
+# (Asian and European markets have closed by then too). Full reload: Saturday.
+#
+# m  h  dom mon dow  command
+30   23 *   *   1-5  /home/YOU/value_investing_db/scripts/run.sh daily  >/dev/null 2>&1
+0    6  *   *   6    /home/YOU/value_investing_db/scripts/run.sh weekly >/dev/null 2>&1

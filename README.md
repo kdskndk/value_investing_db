@@ -142,7 +142,8 @@ the numbers.
 - `upload.py` loads the newest `results/screen_*.csv` into `public.stock_screen`,
   replacing its contents in one transaction. Put a Supabase **Session pooler**
   connection string in `con_string_supabase.txt` (git-ignored), then run
-  `docker compose run --rm upload`. `run_global.sh` screens all markets and uploads.
+  `docker compose run --rm upload`. `scripts/run.sh daily|weekly` screens and uploads;
+  see `SETUP.md` for running it on a schedule on another machine.
 - `web/` is a Next.js dashboard for Vercel (set the project's Root Directory to `web`).
   Sign-in is by magic link for existing Supabase users only. Access rules are in
   `supabase/dashboard_access.sql`: only signed-in users with
